@@ -127,7 +127,7 @@ docker compose exec db psql -U maintidoc -d maintidoc -c "DROP TABLE IF EXISTS d
 
 - [x] **Étape 1** — RAG agentique multimodal
 - [ ] **Étape 2** — Fine-tuning
-- [ ] **Étape 3** — Orchestration agentique et MCP (historique des interventions, préparation de tickets avec validation humaine)
+- [x] **Étape 3** — Orchestration agentique et MCP (historique des interventions, préparation de tickets avec validation humaine) → voir [partie2_sav_agentique](partie2_sav_agentique/README.md)
 - [ ] **Étape 4** — Client web, Telegram/Discord, sécurité et déploiement
 
 ## Licence
