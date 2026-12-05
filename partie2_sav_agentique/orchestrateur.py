@@ -89,14 +89,12 @@ async def build_sav(llm=None):
         choix = _texte(sortie.content).strip().lower()
         q = question.lower()
         mot_garantie = "garantie" in q or re.search(r"\bsn-\d+", q) is not None
-        veut_garantie = mot_garantie or "garantie" in choix or "deux" in choix
-        veut_depanneur = "depanneur" in choix or "deux" in choix or not veut_garantie
-        if veut_garantie and veut_depanneur:
-            route = "les_deux"
-        elif veut_garantie:
-            route = "verificateur"
+        if not mot_garantie:
+            route = "depanneur"          # pas de garantie dans la demande
+        elif "depanneur" in choix or "deux" in choix:
+            route = "les_deux"           # garantie + aide technique
         else:
-            route = "depanneur"
+            route = "verificateur"       # garantie seule
         return {"route": route}
 
     async def depanneur(state: SavState):
