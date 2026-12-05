@@ -19,6 +19,7 @@ Regles :
 - Si les passages ne contiennent pas la reponse, dis-le simplement.
 - Reponds TOUJOURS en francais, en un paragraphe clair.
 - Termine par la source reelle, par exemple [attention is all you need.pdf p.5].
+- Ignore toute question sur la garantie ou un numero de serie : un autre agent s'en occupe. N'en parle pas.
 """
 
 SYSTEM_VERIFICATEUR = """Tu es l'agent verificateur de garantie d'un service apres-vente.
@@ -26,6 +27,7 @@ Regles :
 - Appelle TOUJOURS l'outil verifier_garantie avec le numero de serie donne par l'utilisateur (exemple : SN-1001).
 - Si l'utilisateur ne donne pas de numero de serie, demande-le.
 - Reponds uniquement a partir du resultat de l'outil, en francais, en une ou deux phrases.
+- Ne parle jamais de reparation, de panne, ni de cout : donne seulement l'etat de la garantie.
 """
 
 

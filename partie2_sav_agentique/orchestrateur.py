@@ -9,7 +9,8 @@ from typing import Annotated, TypedDict
 from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
 from langgraph.graph import END, START, StateGraph
 
-from sav_graph import build_depanneur, build_verificateur, make_llm
+from garantie import verifier_garantie
+from sav_graph import build_depanneur, build_verificateur, get_mcp_tools, make_llm
 
 ROUTER_PROMPT = """Tu es l'agent orchestrateur d'un service apres-vente.
 Classe la demande de l'utilisateur avec UN seul mot :
@@ -46,6 +47,22 @@ def _sans_doublons(liste):
     return resultat
 
 
+def _dernier_outil(messages):
+    """Texte du dernier resultat d'outil (sert de secours si le modele ne repond pas)."""
+    for m in reversed(messages):
+        if isinstance(m, ToolMessage):
+            return _texte(m.content).strip()
+    return ""
+
+
+def _analyser(texte):
+    """Extrait les sources [fichier.pdf p.N] et les images d'un resultat d'outil."""
+    sources = re.findall(r"\[([^\[\]]+?\.pdf p\.\d+)\]", texte)
+    images = [{"path": c.strip(), "ref": r.strip()}
+              for c, r in re.findall(r"IMAGE: (.+?) \| (.+)", texte)]
+    return sources, images
+
+
 def _extraire(messages):
     """Recupere les appels d'outils, les sources et les images d'un agent."""
     outils, sources, images = [], [], []
@@ -53,10 +70,9 @@ def _extraire(messages):
         for appel in getattr(m, "tool_calls", None) or []:
             outils.append(f"{appel['name']}({appel['args']})")
         if isinstance(m, ToolMessage):
-            texte = _texte(m.content)
-            sources += re.findall(r"\[([^\[\]]+?\.pdf p\.\d+)\]", texte)
-            for chemin, ref in re.findall(r"IMAGE: (.+?) \| (.+)", texte):
-                images.append({"path": chemin.strip(), "ref": ref.strip()})
+            s, i = _analyser(_texte(m.content))
+            sources += s
+            images += i
     return outils, _sans_doublons(sources), images
 
 
@@ -65,6 +81,7 @@ async def build_sav(llm=None):
     llm = llm or make_llm()
     agent_depanneur = await build_depanneur(llm)
     agent_verificateur = build_verificateur(llm)
+    outil_rag = (await get_mcp_tools())[0]  # rag_multimodal, pour le filet de securite
 
     async def orchestrateur(state: SavState):
         question = state["question"]
@@ -86,15 +103,34 @@ async def build_sav(llm=None):
         res = await agent_depanneur.ainvoke({"messages": [("user", state["question"])]})
         texte = _texte(res["messages"][-1].content).strip()
         outils, sources, images = _extraire(res["messages"])
+        if not outils:  # le modele a oublie l'outil : on lance la recherche nous-memes
+            brut = _texte(await outil_rag.ainvoke({"question": state["question"]}))
+            outils = [f"rag_multimodal({{'question': {state['question']!r}}})"]
+            s, images = _analyser(brut)
+            sources = _sans_doublons(s)
+            res["messages"] = res["messages"] + [ToolMessage(brut, tool_call_id="secours")]
+        if not texte:  # le modele n'a rien ecrit : on montre les passages trouves
+            passages = _dernier_outil(res["messages"]).split("=== IMAGES TROUVEES ===")[0]
+            texte = "Voici les passages les plus proches trouvés dans le document :\n\n" + passages
         if sources and "p." not in texte:
             texte += "\n\nSources : " + ", ".join(f"[{s}]" for s in sources[:3])
         return {"rapports": [("Depannage", texte)], "outils": outils,
                 "sources": sources, "images": images}
 
     async def verificateur(state: SavState):
-        res = await agent_verificateur.ainvoke({"messages": [("user", state["question"])]})
+        # on ne garde que la partie garantie de la demande
+        sn = re.search(r"sn-\d+", state["question"], re.IGNORECASE)
+        question = (f"Le distributeur {sn.group(0).upper()} est-il encore sous garantie ?"
+                    if sn else state["question"])
+        res = await agent_verificateur.ainvoke({"messages": [("user", question)]})
         texte = _texte(res["messages"][-1].content).strip()
         outils, _, _ = _extraire(res["messages"])
+        if not outils and sn:  # le modele a oublie l'outil : on l'appelle nous-memes
+            numero = sn.group(0).upper()
+            texte = verifier_garantie.invoke({"numero_serie": numero})
+            outils = [f"verifier_garantie({{'numero_serie': '{numero}'}})"]
+        elif not texte:
+            texte = _dernier_outil(res["messages"]) or "Je n'ai pas pu verifier la garantie."
         return {"rapports": [("Garantie", texte)], "outils": outils}
 
     async def synthese(state: SavState):
