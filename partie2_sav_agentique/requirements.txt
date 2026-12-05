@@ -1,0 +1,10 @@
+streamlit
+langgraph
+langchain-ollama
+langchain-mcp-adapters
+mcp
+chromadb
+sentence-transformers
+pymupdf
+pillow
+ollama
