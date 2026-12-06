@@ -47,6 +47,14 @@ def _sans_doublons(liste):
     return resultat
 
 
+def _partie_technique(question):
+    """Enleve de la demande les morceaux qui parlent de garantie ou de numero de serie."""
+    morceaux = re.split(r"\s*(?:[:;,?.]|\bet\b)\s*", question)
+    gardes = [m for m in morceaux
+              if m.strip() and not re.search(r"garantie|\bsn-\d+", m, re.IGNORECASE)]
+    return ", ".join(gardes) or question
+
+
 def _dernier_outil(messages):
     """Texte du dernier resultat d'outil (sert de secours si le modele ne repond pas)."""
     for m in reversed(messages):
@@ -98,12 +106,15 @@ async def build_sav(llm=None):
         return {"route": route}
 
     async def depanneur(state: SavState):
-        res = await agent_depanneur.ainvoke({"messages": [("user", state["question"])]})
+        question = state["question"]
+        if state["route"] == "les_deux":  # le depanneur ne traite que la partie technique
+            question = _partie_technique(question)
+        res = await agent_depanneur.ainvoke({"messages": [("user", question)]})
         texte = _texte(res["messages"][-1].content).strip()
         outils, sources, images = _extraire(res["messages"])
         if not outils:  # le modele a oublie l'outil : on lance la recherche nous-memes
-            brut = _texte(await outil_rag.ainvoke({"question": state["question"]}))
-            outils = [f"rag_multimodal({{'question': {state['question']!r}}})"]
+            brut = _texte(await outil_rag.ainvoke({"question": question}))
+            outils = [f"rag_multimodal({{'question': {question!r}}})"]
             s, images = _analyser(brut)
             sources = _sans_doublons(s)
             res["messages"] = res["messages"] + [ToolMessage(brut, tool_call_id="secours")]
