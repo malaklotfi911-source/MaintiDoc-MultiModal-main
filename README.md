@@ -2,7 +2,7 @@
 
 Assistant documentaire destiné aux techniciens de maintenance. Il exploite des manuels techniques (texte, tableaux, schémas, photos) pour répondre à des questions avec des **références vérifiables** (fichier + page).
 
-> **État du projet : Étape 1 sur 4** — RAG agentique multimodal.
+> **État du projet : Étapes 1, 2 et 3 réalisées** — RAG agentique multimodal, fine-tuning LoRA, et orchestration agentique (SAV) avec MCP.
 > MaintiDoc ne pilote aucun équipement et ne remplace pas un technicien habilité.
 
 ![Interface MaintiDoc](assets/screenshot.png)
@@ -14,7 +14,8 @@ Assistant documentaire destiné aux techniciens de maintenance. Il exploite des 
 - **Recherche d'images** avec **CLIP** et par **légendes textuelles** générées par un modèle de vision
 - **Pipeline RAG** avec un LLM open source (Qwen via **Ollama**), réponses fondées sur le contexte retrouvé et citées `[fichier p.N]`
 - **Agent LangChain** qui choisit ses outils de recherche (texte, tableaux, figures, recherche visuelle)
-- **Interface Streamlit** : chargement du PDF, chat, photo optionnelle, affichage des sources consultées
+- **SAV agentique (orchestrateur LangGraph + MCP)** : un orchestrateur route la question vers l'agent dépanneur (RAG multimodal exposé par un serveur MCP) et/ou l'agent vérificateur de garantie — voir [partie2_sav_agentique](partie2_sav_agentique/README.md)
+- **Interface Streamlit** : chargement du PDF, chat, choix du pipeline (Agent LangChain, RAG simple, SAV agentique), photo optionnelle, affichage des sources consultées
 
 ## Architecture
 
@@ -65,6 +66,13 @@ pip install -r requirements.txt
 
 ```bash
 streamlit run app.py
+```
+
+Le mode **SAV agentique (orchestrateur)** nécessite en plus le serveur MCP, lancé dans un autre terminal :
+
+```bash
+cd partie2_sav_agentique
+python rag_server.py
 ```
 
 1. Chargez un PDF dans la barre latérale, puis cliquez sur **Indexer le document**.
@@ -126,10 +134,5 @@ docker compose exec db psql -U maintidoc -d maintidoc -c "DROP TABLE IF EXISTS d
 ## Feuille de route
 
 - [x] **Étape 1** — RAG agentique multimodal
-- [ ] **Étape 2** — Fine-tuning
+- [x] **Étape 2** — Fine-tuning (LoRA de Qwen2.5-1.5B-Instruct) → voir le dépôt [Fine-Tuning-LLM-Qwen-LoRA](https://github.com/malaklotfi911-source/Fine-Tuning-LLM-Qwen-LoRA)
 - [x] **Étape 3** — Orchestration agentique et MCP (historique des interventions, préparation de tickets avec validation humaine) → voir [partie2_sav_agentique](partie2_sav_agentique/README.md)
-- [ ] **Étape 4** — Client web, Telegram/Discord, sécurité et déploiement
-
-## Licence
-
-À définir (par exemple MIT).
