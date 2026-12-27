@@ -9,3 +9,4 @@ ollama
 langchain
 langchain-ollama
 streamlit
+peft

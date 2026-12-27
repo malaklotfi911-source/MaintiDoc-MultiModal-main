@@ -2,7 +2,7 @@
 
 Assistant documentaire destiné aux techniciens de maintenance. Il exploite des manuels techniques (texte, tableaux, schémas, photos) pour répondre à des questions avec des **références vérifiables** (fichier + page).
 
-> **État du projet : Étapes 1 à 3 réalisées sur 4** — RAG multimodal, orchestration agentique (SAV) avec MCP, et fine-tuning LoRA. Reste l'étape 4 (clients Telegram/Discord, sécurité, déploiement).
+> **État du projet : Étapes 1 à 3 réalisées sur 4** — RAG multimodal, orchestration agentique (SAV) avec MCP, et fine-tuning LoRA intégré à l'application. Reste l'étape 4 (clients Telegram/Discord, sécurité, déploiement).
 > MaintiDoc ne pilote aucun équipement et ne remplace pas un technicien habilité.
 
 ![Interface MaintiDoc](assets/screenshot.png)
@@ -15,7 +15,8 @@ Assistant documentaire destiné aux techniciens de maintenance. Il exploite des 
 - **Pipeline RAG** avec un LLM open source (Qwen via **Ollama**), réponses fondées sur le contexte retrouvé et citées `[fichier p.N]`
 - **Agent LangChain** qui choisit ses outils de recherche (texte, tableaux, figures, recherche visuelle)
 - **SAV agentique (orchestrateur LangGraph + MCP)** : un orchestrateur route la question vers l'agent dépanneur (RAG multimodal exposé par un serveur MCP) et/ou l'agent vérificateur de garantie — voir [partie2_sav_agentique](partie2_sav_agentique/README.md)
-- **Interface Streamlit** : chargement du PDF, chat, choix du pipeline (Agent LangChain, RAG simple, SAV agentique), photo optionnelle, affichage des sources consultées
+- **Classification de tickets avec un modèle fine-tuné** : Qwen2.5-1.5B-Instruct adapté par LoRA (dossier `adaptateur/`, entraînement dans le dépôt [Fine-Tuning-LLM-Qwen-LoRA](https://github.com/malaklotfi911-source/Fine-Tuning-LLM-Qwen-LoRA)) qui renvoie la catégorie, la priorité et le caractère bloquant d'un ticket en JSON
+- **Interface Streamlit** : chargement du PDF, chat, choix du pipeline (Agent LangChain, RAG simple, SAV agentique, classification de ticket), photo optionnelle, affichage des sources consultées
 
 ## Architecture
 
@@ -75,6 +76,8 @@ cd partie2_sav_agentique
 python rag_server.py
 ```
 
+Le mode **Classer un ticket (modèle fine-tuné)** ne nécessite ni Docker ni Ollama. Au premier lancement, le modèle de base Qwen2.5-1.5B-Instruct (environ 3 Go) est téléchargé depuis Hugging Face, puis gardé en cache ; l'adaptateur LoRA est lu dans le dossier `adaptateur/`.
+
 1. Chargez un PDF dans la barre latérale, puis cliquez sur **Indexer le document**.
 2. Posez vos questions dans le chat.
 3. (Optionnel) Joignez une photo d'équipement : elle est décrite automatiquement et la description est ajoutée à la question.
@@ -84,6 +87,8 @@ Exemples de questions :
 - « Quelles sont les valeurs de la table de comparaison des modèles ? »
 - « Montre le schéma de l'architecture. »
 - « Explique le mécanisme décrit à la section 3. »
+
+Exemple en mode classification : « Renouveler le contrat d'assurance qui expire demain » renvoie `{"categorie": "administratif", "priorite": ..., "bloquant": ...}`.
 
 ## Structure du projet
 
@@ -95,6 +100,9 @@ Exemples de questions :
 | `ingest.py` | Extraction du PDF, légendes, indexation |
 | `stores.py` | Connexions pgvector, modèles d'embeddings et CLIP |
 | `config.py` | Paramètres (modèles, base de données) |
+| `classifier.py` | Chargement de Qwen2.5-1.5B + adaptateur LoRA et classification de tickets |
+| `adaptateur/` | Adaptateur LoRA entraîné (fine-tuning) |
+| `partie2_sav_agentique/` | SAV agentique : orchestrateur LangGraph, agents, serveur MCP |
 | `docker-compose.yml` | PostgreSQL + pgvector |
 
 ## Configuration
@@ -123,6 +131,7 @@ docker compose exec db psql -U maintidoc -d maintidoc -c "DROP TABLE IF EXISTS d
 | `unable to allocate ... buffer (500)` | RAM insuffisante : utiliser un modèle plus petit (3B), fermer d'autres applications |
 | Résultats en double | Document indexé plusieurs fois : réinitialiser l'index (voir ci-dessus) |
 | Schéma introuvable | Les figures vectorielles sont détectées par heuristique ; vérifier le dossier `data/images` |
+| Mode classification : erreur au chargement | Vérifier que le dossier `adaptateur/` est à côté de `app.py` et que `peft` est installé |
 
 ## Limites connues
 
@@ -130,10 +139,11 @@ docker compose exec db psql -U maintidoc -d maintidoc -c "DROP TABLE IF EXISTS d
 - CLIP comprend surtout l'anglais pour les requêtes textuelles.
 - La qualité des légendes dépend du modèle de vision choisi.
 - Les réponses doivent toujours être vérifiées dans les sources citées.
+- Le modèle fine-tuné est petit et entraîné sur peu d'exemples (24) : le format JSON et la catégorie sont fiables, la priorité et le caractère bloquant le sont moins.
 
 ## Feuille de route
 
 - [x] **Étape 1** — RAG multimodal
 - [x] **Étape 2** — Orchestration agentique et MCP (SAV : orchestrateur LangGraph, agents dépanneur et vérificateur de garantie, serveur MCP) → voir [partie2_sav_agentique](partie2_sav_agentique/README.md)
-- [x] **Étape 3** — Fine-tuning (LoRA de Qwen2.5-1.5B-Instruct) → voir le dépôt [Fine-Tuning-LLM-Qwen-LoRA](https://github.com/malaklotfi911-source/Fine-Tuning-LLM-Qwen-LoRA)
+- [x] **Étape 3** — Fine-tuning (LoRA de Qwen2.5-1.5B-Instruct), intégré dans l'application via le mode « Classer un ticket » → entraînement dans le dépôt [Fine-Tuning-LLM-Qwen-LoRA](https://github.com/malaklotfi911-source/Fine-Tuning-LLM-Qwen-LoRA)
 - [ ] **Étape 4** — Client Telegram/Discord, sécurité et déploiement
