@@ -12,12 +12,21 @@ from ingest import ingest_pdf, describe_photo, list_documents
 sys.path.insert(0, str(pathlib.Path(__file__).parent / "partie2_sav_agentique"))
 MODE_SAV = "SAV agentique (orchestrateur)"
 
+# --- Partie 3 : modèle fine-tuné (Qwen2.5-1.5B + LoRA) pour classer les tickets ---
+MODE_FT = "Classer un ticket (modèle fine-tuné)"
+
 st.set_page_config(page_title="MaintiDoc", page_icon="🔧")
 
 
 @st.cache_resource
 def get_agent():
     return build_agent()
+
+
+@st.cache_resource
+def get_classifier():
+    from classifier import charger
+    return charger()
 
 
 async def ask_sav_async(question):
@@ -73,7 +82,7 @@ with st.sidebar:
         docs = list_documents()
     except Exception:
         docs = {}
-        st.warning("Base PGVector injoignable (docker compose up -d). Seul le mode SAV fonctionne.")
+        st.warning("Base PGVector injoignable (docker compose up -d). Seuls les modes SAV et classification fonctionnent.")
     if docs:
         doc = st.selectbox("Document interrogé", list(docs),
                            format_func=lambda n: f"{n} ({docs[n]} p.)")
@@ -83,11 +92,13 @@ with st.sidebar:
     tools.ACTIVE_DOC["name"] = doc
 
     st.header("2. Mode")
-    mode = st.radio("Pipeline", ["Agent LangChain", "RAG simple", MODE_SAV],
+    mode = st.radio("Pipeline", ["Agent LangChain", "RAG simple", MODE_SAV, MODE_FT],
                     help="Agent : le modèle choisit lui-même ses outils de recherche. "
                          "RAG simple : une seule recherche, puis la réponse. "
                          "SAV agentique : un orchestrateur LangGraph choisit entre l'agent dépanneur "
-                         "(RAG via serveur MCP) et l'agent vérificateur de garantie.")
+                         "(RAG via serveur MCP) et l'agent vérificateur de garantie. "
+                         "Classer un ticket : modèle Qwen2.5-1.5B fine-tuné avec LoRA, "
+                         "qui renvoie catégorie, priorité et caractère bloquant en JSON.")
     with st.expander("Photo (optionnel)"):
         photo = st.file_uploader("Photo d'équipement", type=["png", "jpg", "jpeg"])
     if st.button("Effacer la conversation"):
@@ -99,6 +110,11 @@ with st.sidebar:
 st.title("MaintiDoc — RAG multimodal agentique")
 st.caption("Texte, tableaux et figures de vos PDF — LLM local (Ollama), index PGVector.")
 
+if mode == MODE_FT:
+    st.info("Décrivez un ticket de maintenance ou une tâche : le modèle fine-tuné renvoie "
+            "sa catégorie, sa priorité et s'il est bloquant. "
+            "Exemple : « Renouveler le contrat d'assurance qui expire demain ».")
+
 if "chat" not in st.session_state:
     st.session_state.chat = []
 
@@ -107,20 +123,38 @@ for m in st.session_state.chat:
         st.markdown(m["content"])
         show_extras(m)
 
-if q := st.chat_input("Posez votre question sur le document…", disabled=(doc is None and mode != MODE_SAV)):
+placeholder = ("Décrivez le ticket à classer…" if mode == MODE_FT
+               else "Posez votre question sur le document…")
+if q := st.chat_input(placeholder, disabled=(doc is None and mode not in (MODE_SAV, MODE_FT))):
     history = [{"role": m["role"], "content": m["content"]} for m in st.session_state.chat]
     st.session_state.chat.append({"role": "user", "content": q})
     with st.chat_message("user"):
         st.markdown(q)
     full_q = q
-    if photo:
+    if photo and mode != MODE_FT:
         p = pathlib.Path(tempfile.gettempdir()) / photo.name
         p.write_bytes(photo.getvalue())
         full_q += f"\n\n[Description automatique de la photo jointe : {describe_photo(str(p))}]"
     tools.SOURCES.clear()
     with st.chat_message("assistant"):
         with st.spinner("Recherche…"):
-            if mode == MODE_SAV:
+            if mode == MODE_FT:
+                try:
+                    modele, tokenizer = get_classifier()
+                    from classifier import classer
+                    brut, res = classer(modele, tokenizer, q)
+                    if res:
+                        ans = (f"**Catégorie** : {res.get('categorie')}  \n"
+                               f"**Priorité** : {res.get('priorite')}  \n"
+                               f"**Bloquant** : {res.get('bloquant')}\n\n"
+                               f"```json\n{brut}\n```")
+                    else:
+                        ans = f"Le modèle n'a pas produit de JSON valide :\n\n```\n{brut}\n```"
+                    msg = {"role": "assistant", "content": ans}
+                except Exception as e:
+                    ans = f"Erreur : {e}. Le dossier « adaptateur » est-il à côté de app.py ?"
+                    msg = {"role": "assistant", "content": ans}
+            elif mode == MODE_SAV:
                 try:
                     res = asyncio.run(ask_sav_async(full_q))
                     ans, calls = res["reponse"], res["outils"]
