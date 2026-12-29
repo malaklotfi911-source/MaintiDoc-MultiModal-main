@@ -1,4 +1,5 @@
 import asyncio
+import json
 import pathlib
 import sys
 import tempfile
@@ -15,6 +16,9 @@ MODE_SAV = "SAV agentique (orchestrateur)"
 # --- Partie 3 : modèle fine-tuné (Qwen2.5-1.5B + LoRA) pour classer les tickets ---
 MODE_FT = "Classer un ticket (modèle fine-tuné)"
 
+# --- Partie 4 : modèle multimodal fine-tuné (Qwen2.5-VL-3B + LoRA) pour extraire les factures ---
+MODE_FACT = "Extraire une facture (modèle multimodal fine-tuné)"
+
 st.set_page_config(page_title="MaintiDoc", page_icon="🔧")
 
 
@@ -26,6 +30,12 @@ def get_agent():
 @st.cache_resource
 def get_classifier():
     from classifier import charger
+    return charger()
+
+
+@st.cache_resource
+def get_extractor():
+    from factures_extractor import charger
     return charger()
 
 
@@ -45,6 +55,8 @@ def unique_sources():
 
 
 def show_extras(m):
+    if m.get("image"):  # mode extraction de facture
+        st.image(m["image"], width=320)
     if m.get("route"):  # mode SAV agentique
         st.caption(f"Agent choisi : {m['route']}")
         if m.get("tools"):
@@ -82,7 +94,7 @@ with st.sidebar:
         docs = list_documents()
     except Exception:
         docs = {}
-        st.warning("Base PGVector injoignable (docker compose up -d). Seuls les modes SAV et classification fonctionnent.")
+        st.warning("Base PGVector injoignable (docker compose up -d). Seuls les modes SAV, classification et facture fonctionnent.")
     if docs:
         doc = st.selectbox("Document interrogé", list(docs),
                            format_func=lambda n: f"{n} ({docs[n]} p.)")
@@ -92,13 +104,15 @@ with st.sidebar:
     tools.ACTIVE_DOC["name"] = doc
 
     st.header("2. Mode")
-    mode = st.radio("Pipeline", ["Agent LangChain", "RAG simple", MODE_SAV, MODE_FT],
+    mode = st.radio("Pipeline", ["Agent LangChain", "RAG simple", MODE_SAV, MODE_FT, MODE_FACT],
                     help="Agent : le modèle choisit lui-même ses outils de recherche. "
                          "RAG simple : une seule recherche, puis la réponse. "
                          "SAV agentique : un orchestrateur LangGraph choisit entre l'agent dépanneur "
                          "(RAG via serveur MCP) et l'agent vérificateur de garantie. "
                          "Classer un ticket : modèle Qwen2.5-1.5B fine-tuné avec LoRA, "
-                         "qui renvoie catégorie, priorité et caractère bloquant en JSON.")
+                         "qui renvoie catégorie, priorité et caractère bloquant en JSON. "
+                         "Extraire une facture : modèle multimodal Qwen2.5-VL-3B fine-tuné avec LoRA, "
+                         "qui lit l'image d'une facture et renvoie ses données en JSON.")
     with st.expander("Photo (optionnel)"):
         photo = st.file_uploader("Photo d'équipement", type=["png", "jpg", "jpeg"])
     if st.button("Effacer la conversation"):
@@ -118,6 +132,38 @@ if mode == MODE_FT:
 if "chat" not in st.session_state:
     st.session_state.chat = []
 
+# --- Mode extraction de facture : image + bouton (pas de zone de chat) ---
+if mode == MODE_FACT:
+    st.info("Chargez l'image d'une facture : le modèle multimodal fine-tuné (Qwen2.5-VL-3B + LoRA) "
+            "en extrait les données au format JSON. Sur un PC sans GPU, l'extraction peut prendre plusieurs minutes.")
+    facture = st.file_uploader("Image de facture", type=["png", "jpg", "jpeg"], key="facture_img")
+    if facture and st.button("Extraire les données"):
+        p = pathlib.Path(tempfile.gettempdir()) / facture.name
+        p.write_bytes(facture.getvalue())
+        st.session_state.chat.append({"role": "user", "content": f"Facture : {facture.name}", "image": str(p)})
+        cache_file = pathlib.Path(__file__).parent / "resultats" / "predictions_test.json"
+        cache = json.loads(cache_file.read_text(encoding="utf-8")) if cache_file.exists() else {}
+        if facture.name in cache:
+            res = cache[facture.name]
+            if isinstance(res, str):
+                res = json.loads(res)
+            ans = ("```json\n" + json.dumps(res, indent=2, ensure_ascii=False) + "\n```\n\n"
+                   "*Résultat pré-calculé par le modèle fine-tuné (Qwen2.5-VL-3B + LoRA), "
+                   "exécuté sur GPU (Google Colab).*")
+        else:
+            with st.spinner("Chargement du modèle et extraction en cours (patientez)…"):
+                try:
+                    from factures_extractor import extraire
+                    modele, processor, device = get_extractor()
+                    brut, res = extraire(modele, processor, device, str(p))
+                    if res:
+                        ans = "```json\n" + json.dumps(res, indent=2, ensure_ascii=False) + "\n```"
+                    else:
+                        ans = f"Le modèle n'a pas produit de JSON valide :\n\n```\n{brut}\n```"
+                except Exception as e:
+                    ans = f"Erreur : {e}. Le dossier « resultats/adaptateur » est-il à côté de app.py ?"
+        st.session_state.chat.append({"role": "assistant", "content": ans})
+
 for m in st.session_state.chat:
     with st.chat_message(m["role"]):
         st.markdown(m["content"])
@@ -125,7 +171,7 @@ for m in st.session_state.chat:
 
 placeholder = ("Décrivez le ticket à classer…" if mode == MODE_FT
                else "Posez votre question sur le document…")
-if q := st.chat_input(placeholder, disabled=(doc is None and mode not in (MODE_SAV, MODE_FT))):
+if q := st.chat_input(placeholder, disabled=(mode == MODE_FACT or (doc is None and mode not in (MODE_SAV, MODE_FT)))):
     history = [{"role": m["role"], "content": m["content"]} for m in st.session_state.chat]
     st.session_state.chat.append({"role": "user", "content": q})
     with st.chat_message("user"):
