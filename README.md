@@ -2,7 +2,7 @@
 
 Assistant documentaire destiné aux techniciens de maintenance. Il exploite des manuels techniques (texte, tableaux, schémas, photos) pour répondre à des questions avec des **références vérifiables** (fichier + page).
 
-> **État du projet : Étapes 1 à 3 réalisées sur 4** — RAG multimodal, orchestration agentique (SAV) avec MCP, et fine-tuning LoRA intégré à l'application. Reste l'étape 4 (clients Telegram/Discord, sécurité, déploiement).
+> **État du projet : Étapes 1 à 3 + Activité 7 réalisées sur 4** — RAG multimodal, orchestration agentique (SAV) avec MCP, et fine-tuning LoRA intégré à l'application. Reste l'étape 4 (clients Telegram/Discord, sécurité, déploiement).
 > MaintiDoc ne pilote aucun équipement et ne remplace pas un technicien habilité.
 
 ![Interface MaintiDoc](assets/screenshot.png)
@@ -147,3 +147,26 @@ docker compose exec db psql -U maintidoc -d maintidoc -c "DROP TABLE IF EXISTS d
 - [x] **Étape 2** — Orchestration agentique et MCP (SAV : orchestrateur LangGraph, agents dépanneur et vérificateur de garantie, serveur MCP) → voir [partie2_sav_agentique](partie2_sav_agentique/README.md)
 - [x] **Étape 3** — Fine-tuning (LoRA de Qwen2.5-1.5B-Instruct), intégré dans l'application via le mode « Classer un ticket » → entraînement dans le dépôt [Fine-Tuning-LLM-Qwen-LoRA](https://github.com/malaklotfi911-source/Fine-Tuning-LLM-Qwen-LoRA)
 - [ ] **Étape 4** — Client Telegram/Discord, sécurité et déploiement
+
+## 5ème mode : extraction de factures (Activité 7, modèle multimodal fine-tuné)
+
+Le mode « Extraire une facture » utilise **Qwen2.5-VL-3B-Instruct** fine-tuné avec **LoRA** (couches `q_proj` et `v_proj`, r=8, alpha=16, 2 époques) pour lire l'image d'une facture et renvoyer ses données en **JSON** (numéro, dates, fournisseur, client, lignes, totaux HT/TVA/TTC).
+
+L'entraînement a été fait sur GPU (Google Colab, T4). L'adaptateur LoRA est dans `resultats/adaptateur/`, le code d'inférence dans `factures_extractor.py`.
+
+### Résultats sur 30 factures de test
+
+| Métrique | Avant fine-tuning | Après fine-tuning | Gain (points) |
+|---|---|---|---|
+| JSON strict | 100,0 % | 100,0 % | 0,0 |
+| Numéro exact | 100,0 % | 100,0 % | 0,0 |
+| TTC exact | 100,0 % | 100,0 % | 0,0 |
+| Champs exacts | 98,5 % | 99,8 % | +1,3 |
+| Lignes exactes | 73,3 % | 93,3 % | +20,0 |
+| Facture exacte | 63,3 % | 93,3 % | +30,0 |
+
+Les courbes d'entraînement sont dans `resultats/historique.png` et la comparaison dans `resultats/comparaison.png`.
+
+### Note sur la démonstration (GPU / CPU)
+
+Sur GPU (Colab), l'extraction d'une facture prend environ 17 à 30 secondes. Sur un PC sans GPU, le modèle de 3 milliards de paramètres met plus de 20 minutes par facture. Pour la démonstration, l'application affiche donc **instantanément** les résultats déjà calculés sur GPU pour 10 factures de test (`resultats/predictions_test.json`), avec une mention explicite. Pour toute autre image, elle lance l'extraction réelle, mais lentement sur CPU.
