@@ -2,10 +2,10 @@
 
 Assistant documentaire destiné aux techniciens de maintenance. Il exploite des manuels techniques (texte, tableaux, schémas, photos) pour répondre à des questions avec des **références vérifiables** (fichier + page).
 
-> **État du projet : Étapes 1 à 3 + Activité 7 réalisées sur 4** — RAG multimodal, orchestration agentique (SAV) avec MCP, et fine-tuning LoRA intégré à l'application. Reste l'étape 4 (clients Telegram/Discord, sécurité, déploiement).
+> **État du projet : étapes 1 à 3 réalisées sur 4** — RAG multimodal, orchestration agentique (SAV) avec MCP, et fine-tuning LoRA avec deux modèles intégrés à l'application : classification de tickets (Activité 6) et extraction de factures (Activité 7). Reste l'étape 4 (clients Telegram/Discord, sécurité, déploiement).
 > MaintiDoc ne pilote aucun équipement et ne remplace pas un technicien habilité.
 
-![Interface MaintiDoc](assets/screenshot.png)
+![Interface MaintiDoc avec les 5 modes](assets/interface_5_modes.png)
 
 ## Fonctionnalités
 
@@ -15,8 +15,9 @@ Assistant documentaire destiné aux techniciens de maintenance. Il exploite des 
 - **Pipeline RAG** avec un LLM open source (Qwen via **Ollama**), réponses fondées sur le contexte retrouvé et citées `[fichier p.N]`
 - **Agent LangChain** qui choisit ses outils de recherche (texte, tableaux, figures, recherche visuelle)
 - **SAV agentique (orchestrateur LangGraph + MCP)** : un orchestrateur route la question vers l'agent dépanneur (RAG multimodal exposé par un serveur MCP) et/ou l'agent vérificateur de garantie — voir [partie2_sav_agentique](partie2_sav_agentique/README.md)
-- **Classification de tickets avec un modèle fine-tuné** : Qwen2.5-1.5B-Instruct adapté par LoRA (dossier `adaptateur/`, entraînement dans le dépôt [Fine-Tuning-LLM-Qwen-LoRA](https://github.com/malaklotfi911-source/Fine-Tuning-LLM-Qwen-LoRA)) qui renvoie la catégorie, la priorité et le caractère bloquant d'un ticket en JSON
-- **Interface Streamlit** : chargement du PDF, chat, choix du pipeline (Agent LangChain, RAG simple, SAV agentique, classification de ticket), photo optionnelle, affichage des sources consultées
+- **Classification de tickets avec un modèle fine-tuné (Activité 6)** : Qwen2.5-1.5B-Instruct adapté par LoRA (dossier `adaptateur/`, entraînement dans le dépôt [Fine-Tuning-LLM-Qwen-LoRA](https://github.com/malaklotfi911-source/Fine-Tuning-LLM-Qwen-LoRA)) qui renvoie la catégorie, la priorité et le caractère bloquant d'un ticket en JSON
+- **Extraction de factures avec un modèle multimodal fine-tuné (Activité 7)** : Qwen2.5-VL-3B-Instruct adapté par LoRA (dossier `resultats/adaptateur/`, entraînement dans le dépôt [Fine-Tuning-Multimodal-Qwen2.5-VL-Factures](https://github.com/malaklotfi911-source/Fine-Tuning-Multimodal-Qwen2.5-VL-Factures)) qui lit l'image d'une facture et renvoie ses données en JSON
+- **Interface Streamlit** : chargement du PDF, chat, choix du pipeline (Agent LangChain, RAG simple, SAV agentique, classification de ticket, extraction de facture), photo optionnelle, affichage des sources consultées
 
 ## Architecture
 
@@ -43,6 +44,7 @@ flowchart LR
 - [Docker](https://www.docker.com/) (pour PostgreSQL + pgvector)
 - [Ollama](https://ollama.com/)
 - RAM conseillée : 16 Go pour les modèles 7B ; 8 Go suffisent avec les modèles 3B
+- Pour une extraction de facture rapide : un GPU (voir la section sur le mode 5)
 
 ## Installation
 
@@ -78,6 +80,8 @@ python rag_server.py
 
 Le mode **Classer un ticket (modèle fine-tuné)** ne nécessite ni Docker ni Ollama. Au premier lancement, le modèle de base Qwen2.5-1.5B-Instruct (environ 3 Go) est téléchargé depuis Hugging Face, puis gardé en cache ; l'adaptateur LoRA est lu dans le dossier `adaptateur/`.
 
+Le mode **Extraire une facture (modèle multimodal fine-tuné)** ne nécessite ni Docker ni Ollama. Au premier lancement réel d'une extraction, le modèle de base Qwen2.5-VL-3B-Instruct (environ 7,5 Go) est téléchargé depuis Hugging Face ; l'adaptateur LoRA est lu dans le dossier `resultats/adaptateur/`. Chargez l'image d'une facture, puis cliquez sur **Extraire les données**.
+
 1. Chargez un PDF dans la barre latérale, puis cliquez sur **Indexer le document**.
 2. Posez vos questions dans le chat.
 3. (Optionnel) Joignez une photo d'équipement : elle est décrite automatiquement et la description est ajoutée à la question.
@@ -90,18 +94,22 @@ Exemples de questions :
 
 Exemple en mode classification : « Renouveler le contrat d'assurance qui expire demain » renvoie `{"categorie": "administratif", "priorite": ..., "bloquant": ...}`.
 
+Exemple en mode facture : l'image `facture_00268.jpg` renvoie un JSON avec le numéro `FAC-2026-00268`, le fournisseur, le client, les lignes et les totaux (HT 21726,8 ; TVA 4345,36 ; TTC 26072,16).
+
 ## Structure du projet
 
 | Fichier | Rôle |
 |---|---|
-| `app.py` | Interface Streamlit |
+| `app.py` | Interface Streamlit (5 modes) |
 | `agent.py` | Agent LangChain et prompt système |
 | `tools.py` | Outils de recherche (texte, tableaux, figures, CLIP) |
 | `ingest.py` | Extraction du PDF, légendes, indexation |
 | `stores.py` | Connexions pgvector, modèles d'embeddings et CLIP |
 | `config.py` | Paramètres (modèles, base de données) |
 | `classifier.py` | Chargement de Qwen2.5-1.5B + adaptateur LoRA et classification de tickets |
-| `adaptateur/` | Adaptateur LoRA entraîné (fine-tuning) |
+| `adaptateur/` | Adaptateur LoRA de l'Activité 6 (classification de tickets) |
+| `factures_extractor.py` | Chargement de Qwen2.5-VL-3B + adaptateur LoRA et extraction de factures |
+| `resultats/` | Activité 7 : adaptateur LoRA, courbes d'entraînement, comparaison avant/après, prédictions de test |
 | `partie2_sav_agentique/` | SAV agentique : orchestrateur LangGraph, agents, serveur MCP |
 | `docker-compose.yml` | PostgreSQL + pgvector |
 
@@ -132,6 +140,8 @@ docker compose exec db psql -U maintidoc -d maintidoc -c "DROP TABLE IF EXISTS d
 | Résultats en double | Document indexé plusieurs fois : réinitialiser l'index (voir ci-dessus) |
 | Schéma introuvable | Les figures vectorielles sont détectées par heuristique ; vérifier le dossier `data/images` |
 | Mode classification : erreur au chargement | Vérifier que le dossier `adaptateur/` est à côté de `app.py` et que `peft` est installé |
+| Mode facture : erreur au chargement | Vérifier que le dossier `resultats/adaptateur/` est à côté de `app.py` et que `peft` et `torchvision` sont installés (`pip install -r requirements.txt`) |
+| Mode facture : extraction très longue | Normal sur un PC sans GPU (plus de 20 minutes). Utiliser une image de test pré-calculée ou un GPU |
 
 ## Limites connues
 
@@ -139,20 +149,22 @@ docker compose exec db psql -U maintidoc -d maintidoc -c "DROP TABLE IF EXISTS d
 - CLIP comprend surtout l'anglais pour les requêtes textuelles.
 - La qualité des légendes dépend du modèle de vision choisi.
 - Les réponses doivent toujours être vérifiées dans les sources citées.
-- Le modèle fine-tuné est petit et entraîné sur peu d'exemples (24) : le format JSON et la catégorie sont fiables, la priorité et le caractère bloquant le sont moins.
+- Le modèle de classification est petit et entraîné sur peu d'exemples (24) : le format JSON et la catégorie sont fiables, la priorité et le caractère bloquant le sont moins.
+- Le modèle d'extraction de factures a été entraîné sur des factures qui se ressemblent beaucoup ; il peut se tromper sur des factures très différentes ou sur un nombre mal lu (exemple observé : 1138,5 lu 138,5).
+- Sans GPU, l'extraction d'une facture est très lente ; l'application affiche des résultats pré-calculés pour 10 factures de test.
 
 ## Feuille de route
 
 - [x] **Étape 1** — RAG multimodal
 - [x] **Étape 2** — Orchestration agentique et MCP (SAV : orchestrateur LangGraph, agents dépanneur et vérificateur de garantie, serveur MCP) → voir [partie2_sav_agentique](partie2_sav_agentique/README.md)
-- [x] **Étape 3** — Fine-tuning (LoRA de Qwen2.5-1.5B-Instruct), intégré dans l'application via le mode « Classer un ticket » → entraînement dans le dépôt [Fine-Tuning-LLM-Qwen-LoRA](https://github.com/malaklotfi911-source/Fine-Tuning-LLM-Qwen-LoRA)
+- [x] **Étape 3** — Fine-tuning LoRA, intégré dans l'application : classification de tickets (Qwen2.5-1.5B, dépôt [Fine-Tuning-LLM-Qwen-LoRA](https://github.com/malaklotfi911-source/Fine-Tuning-LLM-Qwen-LoRA)) et extraction de factures (Qwen2.5-VL-3B, dépôt [Fine-Tuning-Multimodal-Qwen2.5-VL-Factures](https://github.com/malaklotfi911-source/Fine-Tuning-Multimodal-Qwen2.5-VL-Factures))
 - [ ] **Étape 4** — Client Telegram/Discord, sécurité et déploiement
 
 ## 5ème mode : extraction de factures (Activité 7, modèle multimodal fine-tuné)
 
 Le mode « Extraire une facture » utilise **Qwen2.5-VL-3B-Instruct** fine-tuné avec **LoRA** (couches `q_proj` et `v_proj`, r=8, alpha=16, 2 époques) pour lire l'image d'une facture et renvoyer ses données en **JSON** (numéro, dates, fournisseur, client, lignes, totaux HT/TVA/TTC).
 
-L'entraînement a été fait sur GPU (Google Colab, T4). L'adaptateur LoRA est dans `resultats/adaptateur/`, le code d'inférence dans `factures_extractor.py`.
+L'entraînement a été fait sur GPU (Google Colab, T4). L'adaptateur LoRA est dans `resultats/adaptateur/`, le code d'inférence dans `factures_extractor.py`. Le notebook complet, le compte rendu et l'analyse des erreurs sont dans le dépôt [Fine-Tuning-Multimodal-Qwen2.5-VL-Factures](https://github.com/malaklotfi911-source/Fine-Tuning-Multimodal-Qwen2.5-VL-Factures).
 
 ### Résultats sur 30 factures de test
 
@@ -171,8 +183,6 @@ Les courbes d'entraînement sont dans `resultats/historique.png` et la comparais
 
 Sur GPU (Colab), l'extraction d'une facture prend environ 17 à 30 secondes. Sur un PC sans GPU, le modèle de 3 milliards de paramètres met plus de 20 minutes par facture. Pour la démonstration, l'application affiche donc **instantanément** les résultats déjà calculés sur GPU pour 10 factures de test (`resultats/predictions_test.json`), avec une mention explicite. Pour toute autre image, elle lance l'extraction réelle, mais lentement sur CPU.
 
-## Aperçu de l'interface (5 modes)
+## Auteure
 
-Capture du mode « Extraire une facture » : le modèle multimodal fine-tuné (Qwen2.5-VL-3B + LoRA) lit l'image d'une facture et renvoie ses données en JSON. Le menu de gauche montre les 5 modes de l'application.
-
-![Interface MaintiDoc avec les 5 modes](assets/interface_5_modes.png)
+LOTFI Malak — EMSI, module IA Générative Multi-Modale (Pr Youssfi).
