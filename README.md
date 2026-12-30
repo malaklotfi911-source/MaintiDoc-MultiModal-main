@@ -170,3 +170,9 @@ Les courbes d'entraînement sont dans `resultats/historique.png` et la comparais
 ### Note sur la démonstration (GPU / CPU)
 
 Sur GPU (Colab), l'extraction d'une facture prend environ 17 à 30 secondes. Sur un PC sans GPU, le modèle de 3 milliards de paramètres met plus de 20 minutes par facture. Pour la démonstration, l'application affiche donc **instantanément** les résultats déjà calculés sur GPU pour 10 factures de test (`resultats/predictions_test.json`), avec une mention explicite. Pour toute autre image, elle lance l'extraction réelle, mais lentement sur CPU.
+
+## Aperçu de l'interface (5 modes)
+
+Capture du mode « Extraire une facture » : le modèle multimodal fine-tuné (Qwen2.5-VL-3B + LoRA) lit l'image d'une facture et renvoie ses données en JSON. Le menu de gauche montre les 5 modes de l'application.
+
+![Interface MaintiDoc avec les 5 modes](assets/interface_5_modes.png)
