@@ -1,0 +1,5 @@
+mcp>=1.9,<2
+langgraph
+pydantic>=2
+langchain-ollama
+pytest
