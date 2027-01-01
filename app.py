@@ -19,6 +19,10 @@ MODE_FT = "Classer un ticket (modèle fine-tuné)"
 # --- Partie 4 : modèle multimodal fine-tuné (Qwen2.5-VL-3B + LoRA) pour extraire les factures ---
 MODE_FACT = "Extraire une facture (modèle multimodal fine-tuné)"
 
+# --- Étape 3 : tickets avec approbation humaine (MCP + LangGraph) ---
+sys.path.insert(0, str(pathlib.Path(__file__).parent / "partie3_tickets_mcp"))
+MODE_TICKETS = "Créer un ticket (approbation humaine)"
+
 st.set_page_config(page_title="MaintiDoc", page_icon="🔧")
 
 
@@ -104,7 +108,7 @@ with st.sidebar:
     tools.ACTIVE_DOC["name"] = doc
 
     st.header("2. Mode")
-    mode = st.radio("Pipeline", ["Agent LangChain", "RAG simple", MODE_SAV, MODE_FT, MODE_FACT],
+    mode = st.radio("Pipeline", ["Agent LangChain", "RAG simple", MODE_SAV, MODE_FT, MODE_FACT, MODE_TICKETS],
                     help="Agent : le modèle choisit lui-même ses outils de recherche. "
                          "RAG simple : une seule recherche, puis la réponse. "
                          "SAV agentique : un orchestrateur LangGraph choisit entre l'agent dépanneur "
@@ -123,6 +127,11 @@ with st.sidebar:
 # ---------------- Zone principale ----------------
 st.title("MaintiDoc — RAG multimodal agentique")
 st.caption("Texte, tableaux et figures de vos PDF — LLM local (Ollama), index PGVector.")
+
+if mode == MODE_TICKETS:
+    from ui_tickets import render_tickets_mode
+    render_tickets_mode()
+    st.stop()
 
 if mode == MODE_FT:
     st.info("Décrivez un ticket de maintenance ou une tâche : le modèle fine-tuné renvoie "

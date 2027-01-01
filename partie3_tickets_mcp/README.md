@@ -15,6 +15,8 @@ Ce dossier répond à l'**Étape 3** de la feuille de route du Pr Youssfi.
 | `mcp_maintenance_server.py` | Serveur MCP (port 8001) |
 | `workflow_tickets.py` | Graphe LangGraph + client MCP + brouillon Pydantic |
 | `demo_bout_en_bout.py` | Démo en ligne de commande |
+| `ui_tickets.py` | Interface Streamlit (6ème mode de l'application) |
+| `brancher_etape3.py` | Ajoute le 6ème mode dans `app.py` (à lancer une fois) |
 | `test_maintenance.py` | 44 tests automatiques |
 
 ## Installer
@@ -51,6 +53,17 @@ python mcp_maintenance_server.py
 python demo_bout_en_bout.py --mcp
 ```
 Équipements de démo : `EQ-1001`, `EQ-1002` (utilisateur `tech_amine`).
+
+## Dans l'interface Streamlit
+Une fois :
+```
+python partie3_tickets_mcp\brancher_etape3.py
+```
+Puis, avec le secret défini dans le même terminal :
+```
+streamlit run app.py
+```
+Choisis le mode **Créer un ticket (approbation humaine)**.
 
 ## Sécurité : ce qui est vérifié
 - **Droits côté serveur** : chaque outil vérifie l'utilisateur et l'équipement.
