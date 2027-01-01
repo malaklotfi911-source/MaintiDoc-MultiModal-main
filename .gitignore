@@ -7,3 +7,5 @@ maintenance.db
 .env
 
 corpus/*/*.pdf
+
+corpus/chunks.jsonl

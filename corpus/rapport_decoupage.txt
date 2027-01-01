@@ -1,0 +1,41 @@
+pompes/pompes_01.pdf                  37 chunks    0 pages sans texte  version=inconnue
+pompes/pompes_02.pdf                 183 chunks    2 pages sans texte  version=inconnue
+pompes/pompes_03.pdf                  79 chunks    4 pages sans texte  version=inconnue
+pompes/pompes_04.pdf                 200 chunks    2 pages sans texte  version=02
+pompes/pompes_05.pdf                  80 chunks    0 pages sans texte  version=inconnue
+pompes/pompes_06.pdf                  94 chunks    1 pages sans texte  version=7
+pompes/pompes_07.pdf                 123 chunks    0 pages sans texte  version=inconnue
+pompes/pompes_10.pdf                 509 chunks    0 pages sans texte  version=03.2025
+pompes/pompes_11.pdf                 569 chunks    3 pages sans texte  version=03.2025
+pompes/pompes_13.pdf                 190 chunks    1 pages sans texte  version=inconnue
+pompes/pompes_15.pdf                 285 chunks    2 pages sans texte  version=inconnue
+pompes/pompes_16.pdf                 198 chunks    1 pages sans texte  version=inconnue
+pompes/pompes_17.pdf                 175 chunks    1 pages sans texte  version=inconnue
+pompes/pompes_18.pdf                  33 chunks    0 pages sans texte  version=inconnue
+pompes/pompes_19.pdf                  31 chunks    1 pages sans texte  version=inconnue
+pompes/pompes_20.pdf                 123 chunks    2 pages sans texte  version=inconnue
+pompes/pompes_21.pdf                  87 chunks    1 pages sans texte  version=inconnue
+pompes/pompes_22.pdf                  49 chunks    1 pages sans texte  version=inconnue
+compresseurs/compresseurs_01.pdf     169 chunks    0 pages sans texte  version=inconnue
+compresseurs/compresseurs_02.pdf     193 chunks    3 pages sans texte  version=inconnue
+compresseurs/compresseurs_03.pdf     121 chunks    5 pages sans texte  version=inconnue
+compresseurs/compresseurs_04.pdf     164 chunks    2 pages sans texte  version=E
+compresseurs/compresseurs_05.pdf     119 chunks    1 pages sans texte  version=inconnue
+compresseurs/compresseurs_06.pdf      89 chunks    0 pages sans texte  version=09/2010
+compresseurs/compresseurs_07.pdf     129 chunks    6 pages sans texte  version=0.2
+compresseurs/compresseurs_08.pdf     172 chunks    7 pages sans texte  version=inconnue
+compresseurs/compresseurs_15.pdf     142 chunks    0 pages sans texte  version=2018-05-30
+compresseurs/compresseurs_16.pdf     321 chunks    0 pages sans texte  version=02/2023
+compresseurs/compresseurs_17.pdf     320 chunks    0 pages sans texte  version=2023-05-05
+compresseurs/compresseurs_18.pdf     376 chunks    4 pages sans texte  version=F
+compresseurs/compresseurs_20.pdf     122 chunks    0 pages sans texte  version=H
+compresseurs/compresseurs_21.pdf      66 chunks    1 pages sans texte  version=inconnue
+compresseurs/compresseurs_22.pdf      72 chunks    2 pages sans texte  version=inconnue
+compresseurs/compresseurs_23.pdf      30 chunks    2 pages sans texte  version=inconnue
+compresseurs/compresseurs_24.pdf     206 chunks    0 pages sans texte  version=inconnue
+compresseurs/compresseurs_26.pdf     276 chunks   14 pages sans texte  version=inconnue
+
+Total : 6132 chunks, 69 pages sans texte (OCR non active)
+Par famille : {'compresseurs': 3087, 'pompes': 3045}
+Par langue  : {'en': 2724, 'fr': 2236, 'inconnue': 1172}
+Par type    : {'tableau': 649, 'texte': 5483}
